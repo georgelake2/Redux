@@ -61,6 +61,25 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
         return Circuit(problem.modulus, t, labels, t + 3, caption, explorerLink: null);
     }
 
+    /// <summary>
+    /// After a run of the RSA Shor's solver, the first frame is the circuit the run used before any gate: the wires,
+    /// the attempt it shows and the explorer link, instead of the before-run picture that asks for a run.
+    /// </summary>
+    public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        ShorsRun? run = ShorsRun.FromSteps(steps);
+        if (run is null)
+            return visualize(problem);
+        ShorsAttempt? shown = run.Winner is { Circuit: true } ? run.Winner : run.LastCircuit;
+        if (shown is null)
+            return StepsVisualization(problem, steps).FirstOrDefault() ?? visualize(problem);
+        int t = run.CountingQubits;
+        int attempt = run.Attempts.IndexOf(shown) + 1;
+        string caption = $"Attempt {attempt}, a = {shown.A}: the circuit that found {(shown.Succeeded ? $"{run.N} = {shown.Factors![0]} × {shown.Factors[1]}" : "this attempt's x")}. " +
+            $"{t} counting qubits (c0 to c{t - 1}) and {t / 2} work qubits (one wire). Press Play or Next to add its gates one column at a time.";
+        var labels = shown.Multipliers!.Select(v => $"×{v}").ToArray();
+        return Circuit(problem.modulus, t, labels, 0, caption, ExplorerLink(run));
+    }
+
     /// <summary>One frame per column of the circuit the run used, each adding that column's gates.</summary>
     public List<API_JSON> StepsVisualization(RSA problem, List<object> steps) {
         ShorsRun? run = ShorsRun.FromSteps(steps);

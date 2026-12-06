@@ -108,6 +108,38 @@ public class RSAShorsVisualizations_Tests {
         Assert.Contains("55 = 5 × 11", Caption(frames[^1]));
     }
 
+    // After a run, the first frame (/visualize's payload) describes the run instead of asking for one.
+    [Fact]
+    public void Circuit_First_Frame_After_A_Run_Is_The_Empty_Circuit_Of_The_Attempt_It_Shows() {
+        IVisualization vis = new RSAShorsCircuitVisualization();
+        var first = vis.RunStartVisualization(Lesson, StepsOf(TwoAttempts));
+        var d3 = D3(first);
+        Assert.StartsWith("Attempt 2, a = 48: the circuit that found 55 = 5 × 11.", Caption(first));
+        Assert.DoesNotContain("Run the RSA Shor's Algorithm solver", Caption(first));
+        Assert.Equal(0, d3.GetProperty("gates").GetArrayLength());
+        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843", d3.GetProperty("metadata").GetProperty("link").GetProperty("href").GetString());
+    }
+
+    [Fact]
+    public void Attempts_And_Decoding_First_Frames_After_A_Run_Describe_It() {
+        IVisualization attempts = new RSAShorsAttemptsVisualization();
+        var a = Assert.IsType<API_TableJSON>(attempts.RunStartVisualization(Lesson, StepsOf(TwoAttempts)));
+        Assert.Equal("Shor's algorithm on N = 55 tried 2 bases. Press Play or Next to add them one at a time.", a.title);
+        Assert.Empty(a.rows);
+        IVisualization decoding = new RSAShorsDecodingVisualization();
+        var d = Assert.IsType<API_TableJSON>(decoding.RunStartVisualization(Lesson, StepsOf(TwoAttempts)));
+        Assert.StartsWith("Attempt 2, a = 48, measured x = 1843.", d.title);
+        Assert.Empty(d.rows);
+    }
+
+    [Fact]
+    public void First_Frame_Without_A_Shors_Run_Is_The_Before_Run_Picture() {
+        IVisualization vis = new RSAShorsCircuitVisualization();
+        var attackSteps = ((ISolver)new RSAFactoringAttackSolver()).Run(Lesson, withSteps: true).Steps.ToList();
+        Assert.Equal(Caption(vis.visualize(Lesson)), Caption(vis.RunStartVisualization(Lesson, attackSteps)));
+        Assert.Equal(Caption(vis.visualize(Lesson)), Caption(vis.RunStartVisualization(Lesson, new List<object>())));
+    }
+
     [Fact]
     public void Circuit_Links_To_The_Explorer_With_This_Run() {
         var frames = new RSAShorsCircuitVisualization().StepsVisualization(new RSA(Lesson), StepsOf(TwoAttempts));

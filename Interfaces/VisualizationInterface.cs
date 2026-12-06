@@ -38,6 +38,14 @@ interface IVisualization {
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     string[]? compatibleSolvers => null;
+
+    /// <summary>
+    /// The first frame of a run: what /visualize shows before the solver's steps. By default the picture before any
+    /// run (<see cref="visualize(string)"/>). A visualization whose before-run picture would be wrong once a run is
+    /// known (one that says "run the solver to fill this in") draws a first frame from the same steps
+    /// <see cref="StepsVisualization(string, List{object})"/> gets. With no steps it is always the before-run picture.
+    /// </summary>
+    API_JSON RunStartVisualization(string problem, List<Object> steps) => visualize(problem);
 }
 
 interface IVisualization<U> : IVisualization where U : IProblem {
@@ -68,6 +76,16 @@ interface IVisualization<U> : IVisualization where U : IProblem {
 
     List<API_JSON> StepsVisualization(U problem, List<Object> steps) {
         return new List<API_JSON>();
+    }
+
+    API_JSON IVisualization.RunStartVisualization(string problem, List<Object> steps) {
+        if (steps.Count == 0)
+            return visualize(problem);
+        return RunStartVisualization(ParseGuard.CreateProblem<U>(problem), steps);
+    }
+
+    API_JSON RunStartVisualization(U problem, List<Object> steps) {
+        return visualize(problem);
     }
 }
 

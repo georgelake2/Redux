@@ -319,7 +319,8 @@ public class ProblemProvider : ControllerBase {
     /// solved visual. The initial visual is returned separately so each response shape can place it.
     /// </summary>
     private static (API_JSON? Initial, List<API_JSON> Frames) buildFrames(IVisualization visualization, List<Object> steps, string solution, string instance) {
-        API_JSON visual = visualization.visualize(instance);
+        // The run's first frame: the before-run picture unless the visualization draws one from the steps.
+        API_JSON visual = visualization.RunStartVisualization(instance, steps);
         List<API_JSON> apiSteps = visualization.StepsVisualization(instance, steps);
         API_JSON solutionJson = visualization.SolvedVisualization(instance, solution);
 

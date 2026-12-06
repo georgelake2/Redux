@@ -61,6 +61,18 @@ class RSAShorsDecodingVisualization : IVisualization<RSA, API_TableJSON> {
         return table;
     }
 
+    /// <summary>After a run of the RSA Shor's solver, the first frame is the empty table, titled with the measurement.</summary>
+    public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        ShorsRun? run = ShorsRun.FromSteps(steps);
+        if (run is null)
+            return visualize(problem);
+        ShorsAttempt? shown = run.Winner is { Circuit: true } ? run.Winner : run.LastCircuit;
+        if (shown is null)
+            return StepsVisualization(problem, steps).FirstOrDefault() ?? visualize(problem);
+        int attempt = run.Attempts.IndexOf(shown) + 1;
+        return Table($"Attempt {attempt}, a = {shown.A}, measured x = {shown.X}. Press Play or Next to turn it into the factors of {run.N}, one step at a time.");
+    }
+
     /// <summary>One table per decoding step, each with the steps so far.</summary>
     public List<API_JSON> StepsVisualization(RSA problem, List<object> steps) {
         ShorsRun? run = ShorsRun.FromSteps(steps);

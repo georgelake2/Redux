@@ -62,6 +62,15 @@ class RSAShorsAttemptsVisualization : IVisualization<RSA, API_TableJSON> {
         return table;
     }
 
+    /// <summary>After a run of the RSA Shor's solver, the first frame is the empty table, titled with the run.</summary>
+    public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        ShorsRun? run = ShorsRun.FromSteps(steps);
+        if (run is null || run.Attempts.Count == 0)
+            return run is null ? visualize(problem) : StepsVisualization(problem, steps).FirstOrDefault() ?? visualize(problem);
+        int n = run.Attempts.Count;
+        return Table($"Shor's algorithm on N = {run.N} tried {n} base{(n == 1 ? "" : "s")}. Press Play or Next to add them one at a time.");
+    }
+
     /// <summary>One table per attempt, each with every attempt so far and the newest highlighted.</summary>
     public List<API_JSON> StepsVisualization(RSA problem, List<object> steps) {
         ShorsRun? run = ShorsRun.FromSteps(steps);
