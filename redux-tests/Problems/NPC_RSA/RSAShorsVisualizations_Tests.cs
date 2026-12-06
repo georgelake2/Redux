@@ -109,6 +109,22 @@ public class RSAShorsVisualizations_Tests {
     }
 
     [Fact]
+    public void Circuit_Links_To_The_Explorer_With_This_Run() {
+        var frames = new RSAShorsCircuitVisualization().StepsVisualization(new RSA(Lesson), StepsOf(TwoAttempts));
+        var link = D3(frames[^1]).GetProperty("metadata").GetProperty("link");
+        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843", link.GetProperty("href").GetString());
+        Assert.All(frames, frame => Assert.True(D3(frame).GetProperty("metadata").TryGetProperty("link", out _)));
+    }
+
+    [Fact]
+    public void Circuit_Has_No_Explorer_Link_Before_A_Run_Or_Without_A_Circuit() {
+        var before = Assert.IsType<API_QUANTUMCIRCUIT>(new RSAShorsCircuitVisualization().visualize(new RSA(Lesson)));
+        Assert.False(before.d3!.Value.GetProperty("metadata").TryGetProperty("link", out _));
+        var lucky = new RSAShorsCircuitVisualization().StepsVisualization(new RSA(Lesson), StepsOf(Lucky));
+        Assert.False(D3(lucky.Single()).GetProperty("metadata").TryGetProperty("link", out _));
+    }
+
+    [Fact]
     public void Circuit_Explains_A_Lucky_Base_That_Needed_No_Circuit() {
         var frame = Assert.Single(new RSAShorsCircuitVisualization().StepsVisualization(new RSA(Lesson), StepsOf(Lucky)));
         Assert.Contains("gcd(22, 55) = 11", Caption(frame));

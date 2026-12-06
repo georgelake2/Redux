@@ -58,7 +58,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
             ? $"N = {problem.modulus} needs {t} counting qubits and {t / 2} work qubits; the simulated solver runs N below {RSAShorsQuantumSolver.ModulusLimit}."
             : $"N = {problem.modulus} takes {t / 2} bits: {t} counting qubits (c0 to c{t - 1}) and {t / 2} work qubits (one wire). " +
               "Run the RSA Shor's Algorithm solver to see the circuit it ran.";
-        return Circuit(problem.modulus, t, labels, t + 3, caption);
+        return Circuit(problem.modulus, t, labels, t + 3, caption, explorerLink: null);
     }
 
     /// <summary>One frame per column of the circuit the run used, each adding that column's gates.</summary>
@@ -79,7 +79,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
                     : "The quantum service ran no circuit.",
             };
             int width = CountingQubits(problem.modulus);
-            frames.Add(Circuit(problem.modulus, width, GenericLabels(width), width + 3, why));
+            frames.Add(Circuit(problem.modulus, width, GenericLabels(width), width + 3, why, explorerLink: null));
             return frames;
         }
 
@@ -87,6 +87,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
         var labels = shown.Multipliers!.Select(v => $"×{v}").ToArray();
         int attempt = run.Attempts.IndexOf(shown) + 1;
         string who = $"Attempt {attempt}, a = {shown.A}";
+        string link = ExplorerLink(run);
         for (int stage = 1; stage <= t + 3; stage++) {
             string caption = stage switch {
                 1 => $"{who}. Superpose: one H on each of the {t} counting qubits makes them hold every number from 0 to {(1L << t) - 1} at once; X sets the work register to 1.",
@@ -94,7 +95,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
                 _ when stage == t + 2 => $"{who}. Inverse QFT: turns the repeat hidden in the multiplies (period r) into peaks, so one measurement lands near a multiple of 2^{t} ÷ r.",
                 _ => $"{who}. Measure: the counting qubits give x = {shown.X} (binary {Convert.ToString(shown.X ?? 0, 2).PadLeft(t, '0')}). {Outcome(run.N, shown)}",
             };
-            frames.Add(Circuit(problem.modulus, t, labels, stage, caption));
+            frames.Add(Circuit(problem.modulus, t, labels, stage, caption, link));
         }
         return frames;
     }
@@ -114,6 +115,15 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
 
     internal static int CountingQubits(BigInteger n) => 2 * (int)n.GetBitLength();
 
+    /// <summary>
+    /// Redux_Frontend's Shor's explorer for this exact run: N and every attempt in order, a base that needed no
+    /// circuit as "a" and one that ran it as "a:x". The explorer redoes the decoding from a and x (the same steps as
+    /// the quantum service's), so it shows the run the student just watched, not a new random one.
+    /// </summary>
+    internal static string ExplorerLink(ShorsRun run) =>
+        $"/learn/shor?N={run.N}&run=" +
+        string.Join(",", run.Attempts.Select(at => at.Circuit && at.X is int x ? $"{at.A}:{x}" : $"{at.A}"));
+
     /// <summary>Box labels before a run, when a is not known yet: ×a, ×a^2, ×a^4, ...</summary>
     private static string[] GenericLabels(int t) =>
         Enumerable.Range(0, t).Select(j => j == 0 ? "×a" : $"×a^{1L << j}").ToArray();
@@ -122,7 +132,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
     /// The circuit with every gate up to column <paramref name="columns"/> (1 = the Hadamards; t + 3 = everything).
     /// <paramref name="multipliers"/> are the box labels on the work wire, one per counting qubit.
     /// </summary>
-    private static API_QUANTUMCIRCUIT Circuit(BigInteger n, int t, string[] multipliers, int columns, string caption) {
+    private static API_QUANTUMCIRCUIT Circuit(BigInteger n, int t, string[] multipliers, int columns, string caption, string? explorerLink) {
         var counting = Enumerable.Range(0, t).Select(j => $"c{j}").ToArray();
         var gates = new List<QasmD3GateOp>();
         void Add(int time, string id, string type, string[] targets, string? label = null, string[]? classical = null) {
@@ -158,13 +168,15 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
                 ["readOnly"] = true,
                 // Every column the full circuit uses, so stepping through it keeps the diagram's width.
                 ["layoutTimes"] = Enumerable.Range(0, t + 3).ToArray(),
-                // Redux_Frontend's Shor's explorer page, which has the parts this picture can't draw.
-                ["link"] = new Dictionary<string, string> {
-                    ["label"] = "Explore this circuit gate by gate",
-                    ["href"] = $"/learn/shor?N={n}",
-                },
             },
         };
+        // Redux_Frontend's Shor's explorer, which has the parts this picture can't draw, opened on this run. Only a
+        // run that used the circuit has one to explore.
+        if (explorerLink is not null)
+            payload.metadata["link"] = new Dictionary<string, string> {
+                ["label"] = "Explore this circuit gate by gate",
+                ["href"] = explorerLink,
+            };
 
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(payload));
         return new API_QUANTUMCIRCUIT {
