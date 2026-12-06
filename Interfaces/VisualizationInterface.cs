@@ -26,6 +26,18 @@ interface IVisualization {
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     Type? StepShape => null;
+
+    /// <summary>
+    /// The class names of the only solvers whose runs this visualization can draw, or null (the default) for any
+    /// solver of its problem. Set it when the pictures need a record that only some solvers make: RSA's Shor's
+    /// visualizations draw the quantum service's record, which only the RSA Shor's solver carries. /visualize then
+    /// refuses any other solver it is asked for with solver_mismatch (leaving the solver out still uses
+    /// <see cref="solver"/>, for the picture before a run). A visualization that sets it declares it as a public
+    /// property, so it appears in /info and a frontend can grey out the solvers it cannot draw. Ignored by JSON
+    /// here for the same reason as <see cref="StepShape"/>: visualizations that leave it out don't gain the field.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    string[]? compatibleSolvers => null;
 }
 
 interface IVisualization<U> : IVisualization where U : IProblem {

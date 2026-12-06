@@ -36,6 +36,9 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
     // The instant classical attack keeps that from calling the quantum service on every page load; it records no
     // Shor's run, so the picture before a Run is visualize(). Pick the RSA Shor's Algorithm solver to fill it in.
     public ISolver solver { get; } = new RSAFactoringAttackSolver();
+    // Only the RSA Shor's solver carries the quantum service's record these pictures draw. Any other solver's run
+    // would leave them on the before-a-run picture, so /visualize refuses it and Redux_Frontend greys it out.
+    public string[] compatibleSolvers { get; } = { nameof(RSAShorsQuantumSolver) };
     // Reads the service's record from the RSA Shor's solver's Done step (see ShorsRun).
     Type? IVisualization.StepShape => typeof(Assignment);
 

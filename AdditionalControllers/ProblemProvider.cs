@@ -359,11 +359,14 @@ public class ProblemProvider : ControllerBase {
             ?.GetGenericArguments()[0];
 
     /// <summary>
-    /// Whether a solver can run on the problem a visualization draws. The visualization's own solver always
-    /// matches. Any other solver must declare its problem through ISolver&lt;T&gt;; if either problem type cannot
-    /// be determined, the solver is rejected.
+    /// Whether a solver can run on the problem a visualization draws. A visualization that lists its
+    /// <see cref="IVisualization.compatibleSolvers"/> accepts only those, even its own default solver. Otherwise
+    /// the visualization's own solver always matches, and any other solver must declare its problem through
+    /// ISolver&lt;T&gt;; if either problem type cannot be determined, the solver is rejected.
     /// </summary>
     internal static bool SolverMatchesVisualization(Type solverType, IVisualization vis) {
+        if (vis.compatibleSolvers is { } only)
+            return only.Contains(solverType.Name, StringComparer.OrdinalIgnoreCase);
         if (solverType == vis.solver.GetType())
             return true;
         Type? solverProblem = ProblemTypeOf(solverType, typeof(ISolver<>));

@@ -196,6 +196,38 @@ public class Visualize_Endpoint_Tests : IClassFixture<AppFactory> {
         Assert.True(ProblemProvider.SolverMatchesVisualization(vis.solver.GetType(), vis));
     }
 
+    // RSA's Shor's visualizations draw a record only the RSA Shor's solver makes, so they list it as their only
+    // compatible solver: the classical attack (their own default, used for the picture before a run) is refused when
+    // named, and the knowledge table, which lists none, still takes either.
+    [Theory]
+    [InlineData("rsashorscircuitvisualization")]
+    [InlineData("rsashorsattemptsvisualization")]
+    [InlineData("rsashorsdecodingvisualization")]
+    public async Task Visualize_ShorsVisualization_RefusesTheClassicalAttack(string vis) {
+        var (status, body) = await Visualize($"visualization={vis}&solver=rsafactoringattacksolver", "(55,3,52)");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("solver_mismatch", JsonDocument.Parse(body).RootElement.GetProperty("error").GetString());
+
+        var visualization = (IVisualization)Activator.CreateInstance(ProblemProvider.Visualizers[vis])!;
+        Assert.False(ProblemProvider.SolverMatchesVisualization(ProblemProvider.Solvers["rsafactoringattacksolver"], visualization));
+        Assert.True(ProblemProvider.SolverMatchesVisualization(ProblemProvider.Solvers["rsashorsquantumsolver"], visualization));
+    }
+
+    [Fact]
+    public async Task Visualize_ShorsVisualization_WithoutASolver_StillDrawsThePictureBeforeARun() {
+        var (status, _) = await Visualize("visualization=rsashorscircuitvisualization", "(55,3,52)");
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
+
+    [Fact]
+    public void Visualize_ShorsVisualization_ListsItsCompatibleSolversInInfo() {
+        var vis = Activator.CreateInstance(ProblemProvider.Visualizers["rsashorscircuitvisualization"])!;
+        var json = JsonSerializer.SerializeToElement(vis, vis.GetType());
+        Assert.Equal("RSAShorsQuantumSolver", json.GetProperty("compatibleSolvers")[0].GetString());
+        var knowledge = Activator.CreateInstance(ProblemProvider.Visualizers["rsaknowledgetablevisualization"])!;
+        Assert.False(JsonSerializer.SerializeToElement(knowledge, knowledge.GetType()).TryGetProperty("compatibleSolvers", out _));
+    }
+
     // Every registered solver must declare its problem through ISolver<T>, or be some visualization's own solver
     // (which the endpoint always accepts for that visualization). Otherwise it could never be chosen.
     [Fact]
