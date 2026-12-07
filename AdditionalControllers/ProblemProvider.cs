@@ -419,6 +419,61 @@ public class ProblemProvider : ControllerBase {
         }
     }
 
+    private sealed record SolveAndVisualizeResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("solution")] string Solution,
+        [property: System.Text.Json.Serialization.JsonPropertyName("visualizations")] Dictionary<string, VisualizeFramesResponse> Visualizations,
+        [property: System.Text.Json.Serialization.JsonPropertyName("refused")] Dictionary<string, string> Refused);
+
+    /// <summary>
+    /// Runs a solver once and returns its answer with the pictures of several visualizations, all from that one run
+    /// </summary>
+    /// <remarks>
+    /// /solve and /visualize each run the solver, so a page that wants the answer and a picture runs it twice, and once
+    /// more for every other visualization. For a randomized solver (RSA's Shor's solver calls the quantum service)
+    /// every run is different, so the answer and the pictures could describe different runs. Here the solver runs
+    /// once, and every visualization is drawn from that run's steps.
+    /// </remarks>
+    /// <param name="solver" example = "CliqueBruteForce">The solver to run</param>
+    /// <param name="instance" example = "(({1,2,3,4},{{1,2},{2,3},{1,3},{3,4}}),3)">The instance of the problem</param>
+    /// <param name="visualizations" example = "CliqueDefaultVisualization">The visualizations to draw, separated by commas</param>
+    /// <returns>"solution": what /solve returns for this run; "visualizations": each visualization's picture, keyed by
+    /// the name it was asked for, shaped like /visualize with format=frames; "refused": each visualization that could
+    /// not be drawn from this solver, with the reason (solver_mismatch, or visualization_failed if drawing threw)</returns>
+    [HttpPost("solveAndVisualize")]
+    [ProducesResponseType(400)]
+    public IActionResult solveAndVisualize(string solver, [FromBody] string instance, string? visualizations = null) {
+        if (!Solvers.TryGetValue(solver.ToLower(), out var solverType))
+            return BadRequest(new { error = "unknown_solver", received = solver });
+        var drawable = new List<(string Name, IVisualization Vis)>();
+        var refused = new Dictionary<string, string>();
+        foreach (string name in (visualizations ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()) {
+            if (!Visualizers.TryGetValue(name.ToLower(), out _))
+                return BadRequest(new { error = "unknown_visualization", received = name });
+            var vis = Visualization(name);
+            if (SolverMatchesVisualization(solverType, vis))
+                drawable.Add((name, vis));
+            else
+                refused[name] = "solver_mismatch";
+        }
+        try {
+            var run = Solver(solver).Run(instance, withSteps: true);
+            var pictures = new Dictionary<string, VisualizeFramesResponse>();
+            foreach (var (name, vis) in drawable) {
+                try {
+                    var (initial, frames) = buildFrames(vis, run.StepsFor(vis.StepShape), run.Answer, instance);
+                    pictures[name] = new VisualizeFramesResponse(vis.visualizationType.ToString(), initial, frames);
+                } catch (Exception ex) when (!IsParseError(ex)) {
+                    // One picture failing must not take the answer and the other pictures with it.
+                    refused[name] = "visualization_failed";
+                }
+            }
+            return Content(JsonSerializer.Serialize(new SolveAndVisualizeResponse(run.Answer, pictures, refused), VisualizeJsonOptions()),
+                "application/json");
+        } catch (Exception ex) when (IsParseError(ex)) {
+            return ParseError(ex);
+        }
+    }
+
     /// <summary>
     /// Reduces a problem and returns the visualization of the reduction
     /// </summary>
