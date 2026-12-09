@@ -10,13 +10,16 @@ namespace API.Problems.NPComplete.NPC_RSA;
 /// The RSA problem from an eavesdropper's point of view: given a public key (N, e) and intercepted
 /// ciphertext, recover the plaintext.
 ///
-/// An instance comes in two forms:
+/// The instance always gives the sender's plaintext (the message), never the ciphertext, so a student
+/// writes the message they want sent and watches it be encrypted and attacked. Two forms:
 /// <list type="bullet">
-/// <item><c>(N,e,c)</c>: one ciphertext number c. The answer is the number m with m^e = c (mod N).</item>
-/// <item><c>(N,e,"TEXT")</c>: message mode. The message is encrypted letter by letter (see
-/// <see cref="RSAAlphabet"/>) when the instance is read, and only the ciphertexts are kept, so the
-/// attacker, and every solver, sees exactly what an eavesdropper would. The answer is the recovered text.</item>
+/// <item><c>(N,e,m)</c>: one message number m with 0 &lt;= m &lt; N. It is encrypted to c = m^e mod N. The
+/// answer is the recovered m.</item>
+/// <item><c>(N,e,"TEXT")</c>: a message of letters and spaces, encrypted letter by letter (see
+/// <see cref="RSAAlphabet"/>). The answer is the recovered text.</item>
 /// </list>
+/// Either way the message is encrypted when the instance is read and only the ciphertexts are kept, so the
+/// attacker, and every solver, sees exactly what an eavesdropper would.
 ///
 /// The intended receiver decrypts with the private exponent d. An attacker has only the public values, so
 /// every solver here is an attack. Checking a proposed answer is just encryption, which places the problem in NP.
@@ -32,10 +35,11 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
         "and the intercepted ciphertext. The intended receiver decrypts with the private exponent d; " +
         "an attacker has to find the message some other way, for example by factoring N to rebuild d.";
     public string inputDescription { get; } =
-        "N, the public modulus (a product of two primes p and q); e, the public exponent; and either one " +
-        "ciphertext number c or a message in quotes, which is encrypted letter by letter (A = 1 ... Z = 26, space = 27)";
+        "N, the public modulus (a product of two primes p and q); e, the public exponent; and the message to " +
+        "send: either one number m below N, or letters and spaces in quotes, encrypted letter by letter " +
+        "(A = 1 ... Z = 26, space = 27). The message is encrypted with (N, e); the attacker sees only the ciphertext";
     public string outputDescription { get; } =
-        "The plaintext: the number m with 0 <= m < N and m^e = c (mod N), or the recovered message text";
+        "The recovered message: the number m (with m^e = c (mod N)), or the message text";
     public string source { get; } =
         "Rivest, R. L., Shamir, A., and Adleman, L. (1978). A Method for Obtaining Digital Signatures and " +
         "Public-Key Cryptosystems. Communications of the ACM, 21(2), 120-126.";
@@ -46,16 +50,16 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
     public string wikiName { get; } = "https://en.wikipedia.org/wiki/RSA_(cryptosystem)";
     public string[] contributors { get; } = { "George Lake" };
 
-    public const string InstanceGrammar = "(N,e,c) or (N,e,\"TEXT\")";
+    public const string InstanceGrammar = "(N,e,m) or (N,e,\"TEXT\")";
 
     // A message, so a student sees message mode straight away. The Encryption Lesson's worked example is
-    // the number form (55,3,52), which decrypts to the lesson's message 13.
+    // the number form (55,3,13): the message 13 encrypts to the ciphertext 52.
     private static readonly string _defaultInstance = "(55,3,\"Hello World\")";
     public string defaultInstance { get; } = _defaultInstance;
     public string instanceFormat { get; } =
-        $"Format: {InstanceGrammar}: public modulus N >= 3, public exponent e with 1 < e < N, and either one " +
-        $"ciphertext c with 0 <= c < N or a message of letters and spaces in double quotes, which needs " +
-        $"N > {RSAAlphabet.LargestCode}. Examples: (55,3,52) and {_defaultInstance}";
+        $"Format: {InstanceGrammar}: public modulus N >= 3, public exponent e with 1 < e < N, and the message " +
+        $"to encrypt: one number m with 0 <= m < N, or letters and spaces in double quotes, which needs " +
+        $"N > {RSAAlphabet.LargestCode}. Examples: (15,3,7) and {_defaultInstance}";
     public string certificateFormat { get; } =
         $"Format: {RSAVerifier.CertificateGrammar} Example: {RSAVerifier.CertificateExample}";
     public string instance { get; set; } = string.Empty;
@@ -79,8 +83,8 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
     public BigInteger publicExponent { get; }
 
     /// <summary>
-    /// What the attacker intercepted: one number in the (N,e,c) form, or one per letter in message mode.
-    /// The message itself is never stored.
+    /// What the attacker intercepted: the encrypted message, one number in the (N,e,m) form or one per letter in
+    /// text form. The message itself is never stored.
     /// </summary>
     public IReadOnlyList<BigInteger> ciphertexts { get; }
 
@@ -93,7 +97,7 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
     }
 
     /// <summary>
-    /// Reads "(N,e,c)" or "(N,e,"TEXT")". Only the format and the ranges are checked here: whether N really
+    /// Reads "(N,e,m)" or "(N,e,"TEXT")" and encrypts the message. Only the format and the ranges are checked here: whether N really
     /// is a product of two distinct primes is something an attacker finds out, so the solvers report it.
     /// Parsed by hand because the instance parser (SPADE) has no quoted-text type.
     /// </summary>
@@ -102,11 +106,11 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
 
         string body = instance.Trim();
         if (body.Length < 2 || body[0] != '(' || body[^1] != ')')
-            throw Invalid("expected (N,e,c) or (N,e,\"TEXT\") in parentheses");
+            throw Invalid("expected (N,e,m) or (N,e,\"TEXT\") in parentheses");
         // At most three parts, so any comma inside a message lands in the third one (and is then rejected).
         string[] parts = body[1..^1].Split(',', 3);
         if (parts.Length != 3)
-            throw Invalid("expected three values: N, e, and the ciphertext or a quoted message");
+            throw Invalid("expected three values: N, e, and the message (a number or quoted text)");
 
         modulus = ParseInteger(parts[0].Trim(), "N");
         publicExponent = ParseInteger(parts[1].Trim(), "e");
@@ -120,10 +124,10 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
             isMessage = true;
             ciphertexts = EncryptMessage(third);
         } else {
-            BigInteger ciphertext = ParseInteger(third, "c");
-            if (ciphertext < 0 || ciphertext >= modulus)
-                throw Invalid($"c must satisfy 0 <= c < N, got c = {ciphertext}");
-            ciphertexts = new[] { ciphertext };
+            BigInteger message = ParseInteger(third, "m");
+            if (message < 0 || message >= modulus)
+                throw Invalid($"the message m must satisfy 0 <= m < N so it survives encryption mod N, got m = {message}");
+            ciphertexts = new[] { BigInteger.ModPow(message, publicExponent, modulus) };
         }
     }
 

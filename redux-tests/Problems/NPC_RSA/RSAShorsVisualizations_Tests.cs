@@ -20,7 +20,7 @@ namespace redux_tests;
 /// </summary>
 public class RSAShorsVisualizations_Tests {
 
-    private const string Lesson = "(55,3,52)";
+    private const string Lesson = "(55,3,13)";
 
     private const string TwoAttempts =
         """{"n": 55, "counting_qubits": 12, "work_qubits": 6, "attempts": [{"a": 12, "gcd": 1, "circuit": true, "multipliers": [12, 34, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], "x": 0, "convergents": [], "tested": [], "r": null, "h": null, "outcome": "x_zero"}, {"a": 48, "gcd": 1, "circuit": true, "multipliers": [48, 49, 36, 31, 26, 16, 36, 31, 26, 16, 36, 31], "x": 1843, "convergents": [[0, 1], [1, 2], [4, 9], [9, 20]], "tested": [[20, 1]], "r": 20, "h": 34, "outcome": "factored", "gcd_minus": 11, "gcd_plus": 5, "factors": [5, 11]}], "classical": null, "answer": [5, 11]}""";

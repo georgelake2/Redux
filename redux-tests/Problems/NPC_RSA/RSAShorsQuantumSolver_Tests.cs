@@ -20,7 +20,7 @@ namespace redux_tests;
 /// </summary>
 public class RSAShorsQuantumSolver_Tests {
 
-    private const string Lesson = "(55,3,52)";
+    private const string Lesson = "(55,3,13)";
 
     /// <summary>A solver whose quantum service always gives <paramref name="reply"/>, recording what was sent.</summary>
     private sealed class FakeService {
@@ -89,9 +89,9 @@ public class RSAShorsQuantumSolver_Tests {
     }
 
     [Theory]
-    [InlineData("(55,3,52)", 5, 11)]
+    [InlineData("(55,3,13)", 5, 11)]
     [InlineData("(55,3,\"Hello World\")", 5, 11)]
-    [InlineData("(119,5,32)", 7, 17)]
+    [InlineData("(119,5,2)", 7, 17)]
     [InlineData("(119,5,\"Shor\")", 7, 17)]
     public void Reads_The_Same_As_The_Factoring_Attack_From_Phi_On(string instance, int p, int q) {
         var shor = Recovered(new FakeService(Factors(p, q)).Solver, instance);
@@ -106,8 +106,8 @@ public class RSAShorsQuantumSolver_Tests {
     public void An_Even_Modulus_Is_Split_By_The_Services_Classical_Check() {
         // 22 = 2 × 11: quantumsolver takes out the factor 2 before any quantum step, and the table says so.
         var service = new FakeService(Factors(2, 11));
-        Assert.Equal("5", service.Solver.solve(new RSA("(22,3,15)")));
-        Assert.Contains("is even, so p = 2", Recovered(service.Solver, "(22,3,15)")[0].HowFound);
+        Assert.Equal("5", service.Solver.solve(new RSA("(22,3,5)")));
+        Assert.Contains("is even, so p = 2", Recovered(service.Solver, "(22,3,5)")[0].HowFound);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class RSAShorsQuantumSolver_Tests {
     [InlineData("{\"qasm\": \"NA\"}", "has no answer")]
     [InlineData("this is not JSON", "could not be read")]
     public void A_Reply_Without_Two_Factors_Is_Reported_As_Not_Run(string reply, string reason) {
-        string answer = new FakeService(reply).Solver.solve(new RSA("(77,7,2)"));
+        string answer = new FakeService(reply).Solver.solve(new RSA("(77,7,30)"));
         Assert.StartsWith(RecoveredValues.NotRun, answer);
         Assert.Contains(reason, answer);
     }
@@ -174,9 +174,9 @@ public class RSAShorsQuantumSolver_Tests {
 
     [Theory]
     [InlineData("(128,3,5)")]
-    [InlineData("(143,7,2)")]
-    [InlineData("(511,5,32)")]
-    [InlineData("(3233,7,1317)")]
+    [InlineData("(143,7,63)")]
+    [InlineData("(511,5,2)")]
+    [InlineData("(3233,7,65)")]
     public void Refuses_A_Modulus_Too_Big_For_The_Simulator_Without_Calling_It(string instance) {
         var service = new FakeService(Factors(53, 61));
         string answer = service.Solver.solve(new RSA(instance));
@@ -189,7 +189,7 @@ public class RSAShorsQuantumSolver_Tests {
     public void Accepts_A_Seven_Bit_Modulus() {
         // 119 = 7 × 17, one of the largest RSA moduli under 128 (127 itself is prime).
         var service = new FakeService(Factors(7, 17));
-        Assert.Equal("2", service.Solver.solve(new RSA("(119,5,32)")));
+        Assert.Equal("2", service.Solver.solve(new RSA("(119,5,2)")));
         Assert.Equal("119", Assert.Single(service.Requests));
     }
 

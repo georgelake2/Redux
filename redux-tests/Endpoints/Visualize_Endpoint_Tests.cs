@@ -204,7 +204,7 @@ public class Visualize_Endpoint_Tests : IClassFixture<AppFactory> {
     [InlineData("rsashorsattemptsvisualization")]
     [InlineData("rsashorsdecodingvisualization")]
     public async Task Visualize_ShorsVisualization_RefusesTheClassicalAttack(string vis) {
-        var (status, body) = await Visualize($"visualization={vis}&solver=rsafactoringattacksolver", "(55,3,52)");
+        var (status, body) = await Visualize($"visualization={vis}&solver=rsafactoringattacksolver", "(55,3,13)");
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Equal("solver_mismatch", JsonDocument.Parse(body).RootElement.GetProperty("error").GetString());
 
@@ -215,7 +215,7 @@ public class Visualize_Endpoint_Tests : IClassFixture<AppFactory> {
 
     [Fact]
     public async Task Visualize_ShorsVisualization_WithoutASolver_StillDrawsThePictureBeforeARun() {
-        var (status, _) = await Visualize("visualization=rsashorscircuitvisualization", "(55,3,52)");
+        var (status, _) = await Visualize("visualization=rsashorscircuitvisualization", "(55,3,13)");
         Assert.Equal(HttpStatusCode.OK, status);
     }
 

@@ -18,7 +18,7 @@ public class SolveAndVisualize_Endpoint_Tests : IClassFixture<AppFactory> {
     }
 
     private const string Clique = "(({1,2,3,4,5,6},{{4,1},{1,2},{4,3},{3,2},{2,4},{5,2},{3,5},{5,4},{3,6},{6,4},{1,6}}),4)";
-    private const string Rsa = "(55,3,52)";
+    private const string Rsa = "(55,3,13)";
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> Post(string path, string instance) {
         var content = new StringContent(JsonSerializer.Serialize(instance), Encoding.UTF8, "application/json");
