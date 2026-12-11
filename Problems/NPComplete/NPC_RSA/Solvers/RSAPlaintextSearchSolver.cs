@@ -29,6 +29,7 @@ class RSAPlaintextSearchSolver : ISolver<RSA, Assignment> {
     // Up to N encryptions: linear in the value of N, exponential in its bit length.
     public SolverComplexityBucket complexityBucket { get; } = SolverComplexityBucket.Exponential;
     public MathematicalFunction timeComplexity { get; } = new("N", " encryptions per ciphertext, in the value of N (exponential in N's bit length)");
+    public MathematicalFunction spaceComplexity { get; } = new("log N", " bits: a few numbers no bigger than N");
 
     public const string Timeout = "TIMEOUT";
 

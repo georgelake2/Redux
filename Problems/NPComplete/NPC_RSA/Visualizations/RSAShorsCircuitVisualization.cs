@@ -35,7 +35,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
     // The solver a picture uses when none is named, which is how Redux_Frontend draws the picture before a Run.
     // The instant classical attack keeps that from calling the quantum service on every page load; it records no
     // Shor's run, so the picture before a Run is visualize(). Pick the RSA Shor's Algorithm solver to fill it in.
-    public ISolver solver { get; } = new RSAFactoringAttackSolver();
+    public ISolver solver { get; } = new RSAShorsQuantumSolver();
     // Only the RSA Shor's solver carries the quantum service's record these pictures draw. Any other solver's run
     // would leave them on the before-a-run picture, so /visualize refuses it and Redux_Frontend greys it out.
     public string[] compatibleSolvers { get; } = { nameof(RSAShorsQuantumSolver) };
@@ -66,6 +66,10 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
     /// the attempt it shows and the explorer link, instead of the before-run picture that asks for a run.
     /// </summary>
     public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        if (RecoveredValues.FailureOf(steps) is { } why) {
+            int tq = CountingQubits(problem.modulus);
+            return Circuit(problem.modulus, tq, GenericLabels(tq), tq + 3, RecoveredValues.FailureTitle(why), explorerLink: null);
+        }
         ShorsRun? run = ShorsRun.FromSteps(steps);
         if (run is null)
             return visualize(problem);
@@ -77,7 +81,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
         string caption = $"Attempt {attempt}, a = {shown.A}: the circuit that found {(shown.Succeeded ? $"{run.N} = {shown.Factors![0]} × {shown.Factors[1]}" : "this attempt's x")}. " +
             $"{t} counting qubits (c0 to c{t - 1}) and {t / 2} work qubits (one wire). Press Play or Next to add its gates one column at a time.";
         var labels = shown.Multipliers!.Select(v => $"×{v}").ToArray();
-        return Circuit(problem.modulus, t, labels, 0, caption, ExplorerLink(run));
+        return Circuit(problem.modulus, t, labels, 0, caption, ExplorerLink(run, problem));
     }
 
     /// <summary>One frame per column of the circuit the run used, each adding that column's gates.</summary>
@@ -106,7 +110,7 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
         var labels = shown.Multipliers!.Select(v => $"×{v}").ToArray();
         int attempt = run.Attempts.IndexOf(shown) + 1;
         string who = $"Attempt {attempt}, a = {shown.A}";
-        string link = ExplorerLink(run);
+        string link = ExplorerLink(run, problem);
         for (int stage = 1; stage <= t + 3; stage++) {
             string caption = stage switch {
                 1 => $"{who}. Superpose: one H on each of the {t} counting qubits makes them hold every number from 0 to {(1L << t) - 1} at once; X sets the work register to 1.",
@@ -139,9 +143,13 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
     /// circuit as "a" and one that ran it as "a:x". The explorer redoes the decoding from a and x (the same steps as
     /// the quantum service's), so it shows the run the student just watched, not a new random one.
     /// </summary>
-    internal static string ExplorerLink(ShorsRun run) =>
+    internal static string ExplorerLink(ShorsRun run, RSA? problem = null) =>
         $"/learn/shor?N={run.N}&run=" +
-        string.Join(",", run.Attempts.Select(at => at.Circuit && at.X is int x ? $"{at.A}:{x}" : $"{at.A}"));
+        string.Join(",", run.Attempts.Select(at => at.Circuit && at.X is int x ? $"{at.A}:{x}" : $"{at.A}")) +
+        // The public key and the intercepted ciphertexts, so the explorer can end where the attack does: the
+        // attacker rebuilding d from p and q and reading the message. All of it is public; the message is not sent.
+        (problem is null ? "" :
+            $"&e={problem.publicExponent}&c={string.Join(",", problem.ciphertexts)}" + (problem.isMessage ? "&text=1" : ""));
 
     /// <summary>Box labels before a run, when a is not known yet: ×a, ×a^2, ×a^4, ...</summary>
     private static string[] GenericLabels(int t) =>
@@ -164,8 +172,8 @@ class RSAShorsCircuitVisualization : IVisualization<RSA, API_QUANTUMCIRCUIT> {
             Add(0, $"h-{c}", "h", new[] { c });
         for (int j = 0; j < t; j++)
             Add(1 + j, $"mul-{j}", "multiply", new[] { counting[j], Work }, label: multipliers[j]);
-        foreach (string c in counting)
-            Add(t + 1, $"iqft-{c}", "iqft", new[] { c }, label: "QFT†");
+        // One block across every counting qubit: the inverse QFT acts on them together.
+        Add(t + 1, "iqft", "iqft", counting, label: "QFT†");
         foreach (string c in counting)
             Add(t + 2, $"m-{c}", "m", new[] { c }, classical: new[] { Bus });
 

@@ -158,14 +158,32 @@ public class RSA_Tests {
     }
 
     [Theory]
-    [InlineData("(53,3,1)", "is prime")]                                // N prime
-    [InlineData("(49,5,3)", "not a product of two distinct primes")]   // N = 7 * 7
-    [InlineData("(30,7,1)", "not a product of two distinct primes")]   // N = 2 * 3 * 5
-    [InlineData("(55,5,2)", "has no inverse")]                          // gcd(5, phi = 40) = 5
-    public void FactoringAttack_Reports_Keys_That_Are_Not_Valid_RSA(string instance, string reason) {
-        string answer = new RSAFactoringAttackSolver().solve(new RSA(instance));
-        Assert.StartsWith("No solution", answer);
-        Assert.Contains(reason, answer);
+    [InlineData("(53,3,1)", "N = 53 is prime")]
+    [InlineData("(49,5,3)", "N = 49 = 7 × 7")]
+    [InlineData("(25,3,2)", "N = 25 = 5 × 5")]
+    [InlineData("(30,7,1)", "N = 30 = 2 × 3 × 5")]
+    [InlineData("(100,3,5)", "N = 100 = 2 × 2 × 5 × 5")]
+    public void A_Key_Needs_Two_Different_Primes(string instance, string how) {
+        var error = Assert.Throws<ProblemParseException>(() => new RSA(instance));
+        Assert.Contains("two different primes", error.Message);
+        Assert.Contains(how, error.Message);
+    }
+
+    [Theory]
+    [InlineData("(55,5,2)", "φ = (5 − 1)(11 − 1) = 40", "e = 3")]
+    [InlineData("(65,3,7)", "φ = (5 − 1)(13 − 1) = 48", "e = 5")]
+    [InlineData("(77,2,30)", "φ = (7 − 1)(11 − 1) = 60", "e = 7")]
+    public void E_Must_Share_No_Factor_With_Phi(string instance, string phi, string suggestion) {
+        var error = Assert.Throws<ProblemParseException>(() => new RSA(instance));
+        Assert.Contains(phi, error.Message);
+        Assert.Contains($"for example {suggestion}", error.Message);
+    }
+
+    [Fact]
+    public void A_Key_Too_Big_To_Factor_Quickly_Is_Taken_As_Given() {
+        // Published test keys are far past the check's limit; reading one must not try to factor it.
+        string n = BigInteger.Pow(10, 13).ToString(); // not two primes, but too big to be checked
+        Assert.Equal(BigInteger.Pow(10, 13), new RSA($"({n},3,5)").modulus);
     }
 
     [Fact]
@@ -311,7 +329,7 @@ public class RSA_Tests {
         var third = frames[4 + 2];
         Assert.Equal("8, 5, 12, ?, ?, ?, ?, ?, ?, ?, ? = \"HEL????????\"", Row(third, "m").cells["value"]);
         Assert.Equal("ElementHighlight", Row(third, "m").color);
-        Assert.Equal("Step 7 of 15: found letter 3 of 11", third.title);
+        Assert.Equal("Found letter 3 of 11", third.title);
 
         var last = frames[^1];
         Assert.Equal("8, 5, 12, 12, 15, 27, 23, 15, 18, 12, 4 = \"HELLO WORLD\"", Row(last, "m").cells["value"]);

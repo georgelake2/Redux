@@ -58,12 +58,23 @@ class RSAKnowledgeTableVisualization : IVisualization<RSA, API_TableJSON> {
     public API_TableJSON visualize(RSA problem) =>
         BuildTable(problem, new List<RSAStep>(), "What the attacker sees: the public key (N, e) and the ciphertext");
 
+    /// <summary>
+    /// After a run, the first frame is the table before any step, unless the run failed: then its title says why,
+    /// so a failed run never looks like one that simply hasn't been played yet.
+    /// </summary>
+    public API_JSON RunStartVisualization(RSA problem, List<object> steps) =>
+        RecoveredValues.FailureOf(steps) is { } why
+            ? BuildTable(problem, RSAStep.FromRun(steps), RecoveredValues.FailureTitle(why))
+            : visualize(problem);
+
     /// <summary>One table per recorded step, each with every value found so far.</summary>
     public List<API_JSON> StepsVisualization(RSA problem, List<object> steps) {
         List<RSAStep> found = RSAStep.FromRun(steps);
         var frames = new List<API_JSON>();
         for (int i = 0; i < found.Count; i++) {
-            string title = $"Step {i + 1} of {found.Count}: found {Describe(problem, found[i])}";
+            // No step number here: the player under the picture already counts the steps, and it
+            // also counts the before-run picture, so a second count here would disagree with it.
+            string title = $"Found {Describe(problem, found[i])}";
             frames.Add(BuildTable(problem, found.Take(i + 1).ToList(), title));
         }
         return frames;

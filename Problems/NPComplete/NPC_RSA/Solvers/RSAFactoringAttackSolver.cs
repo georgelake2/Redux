@@ -30,6 +30,7 @@ class RSAFactoringAttackSolver : ISolver<RSA, Assignment> {
     // Up to sqrt(N) divisions: polynomial in the value of N, exponential in its bit length.
     public SolverComplexityBucket complexityBucket { get; } = SolverComplexityBucket.Exponential;
     public MathematicalFunction timeComplexity { get; } = new("sqrt(N)", " in the value of N (exponential in N's bit length)");
+    public MathematicalFunction spaceComplexity { get; } = new("log N", " bits: a few numbers no bigger than N");
 
     public const string Timeout = "TIMEOUT";
 

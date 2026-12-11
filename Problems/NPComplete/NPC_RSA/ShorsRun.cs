@@ -37,7 +37,7 @@ record ShorsAttempt(
     /// <summary>One sentence on how the attempt ended, for the attempts table and the knowledge table.</summary>
     public string Result(int n) => Outcome switch {
         Lucky => $"gcd({A}, {n}) = {Gcd} is already a factor: {n} = {Factors![0]} × {Factors[1]}, no circuit needed",
-        Factored => $"r = {R}, h = {H}, gcd({H} − 1, {n}) = {GcdMinus} and gcd({H} + 1, {n}) = {GcdPlus}: {n} = {Factors![0]} × {Factors[1]}",
+        Factored => $"r = {R}, so h = {A}^{R / 2} mod {n} = {H}; gcd({H} − 1, {n}) = {GcdMinus} and gcd({H} + 1, {n}) = {GcdPlus}: {n} = {Factors![0]} × {Factors[1]}",
         XZero => "x = 0 gives the fraction 0, which says nothing about r. Start over",
         NoPeriod => $"no candidate k gives {A}^k mod {n} = 1: this shot landed between peaks. Start over",
         OddPeriod => $"r = {R} is odd, so r ÷ 2 is not a whole number. Start over",
@@ -55,7 +55,13 @@ record ShorsRun(
     [property: JsonPropertyName("counting_qubits")] int CountingQubits,
     [property: JsonPropertyName("work_qubits")] int WorkQubits,
     [property: JsonPropertyName("attempts")] List<ShorsAttempt> Attempts,
-    [property: JsonPropertyName("classical")] string? Classical = null) {
+    [property: JsonPropertyName("classical")] string? Classical = null,
+    [property: JsonPropertyName("skipped_lucky")] bool SkippedLucky = false) {
+
+    /// <summary>The note a picture shows when the run left out the bases that share a factor with N.</summary>
+    public const string SkippedLuckyNote =
+        "Bases that share a factor with N are skipped here, so you always see the circuit. " +
+        "With a real 2048-bit key that shortcut practically never happens.";
 
     /// <summary>The name the record goes by in the RSA Shor's solver's Done step (see RecoveredValues.Record).</summary>
     public const string StepName = "shorsRun";
@@ -90,22 +96,18 @@ record ShorsRun(
 }
 
 /// <summary>
-/// The last few quantum service replies, by N. One Run in Redux_Frontend asks for the answer and the picture at the same
-/// moment, and each request runs the solver; Shor's algorithm is random, so two separate service calls would show a
-/// picture of a different run than the answer. Requests for the same N that arrive while a call is in flight, or within
-/// <see cref="Reuse"/> after it (the two requests of one Run can arrive a moment apart), share that call. Pressing Run
-/// again gets a new run.
+/// Quantum service calls in flight, by N. Requests for the same N that arrive while a call is running share it, so
+/// two pictures asked for at the same moment show the same run. A finished call is never reused: Shor's algorithm is
+/// random, and pressing Run again must get a new run (Redux_Frontend's Run makes one solveAndVisualize request).
 /// </summary>
 static class ShorsReplies {
-
-    public static readonly TimeSpan Reuse = TimeSpan.FromSeconds(3);
 
     private static readonly ConcurrentDictionary<string, Lazy<(string Reply, DateTime Finished)>> Calls = new();
 
     public static string Get(string key, Func<string> call) {
         var entry = Calls.AddOrUpdate(key,
             _ => Start(call),
-            (_, old) => old.IsValueCreated && DateTime.UtcNow - old.Value.Finished > Reuse ? Start(call) : old);
+            (_, old) => old.IsValueCreated ? Start(call) : old);
         try {
             return entry.Value.Reply;
         } catch {

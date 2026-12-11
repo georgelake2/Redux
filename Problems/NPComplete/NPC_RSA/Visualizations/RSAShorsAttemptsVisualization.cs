@@ -29,7 +29,7 @@ class RSAShorsAttemptsVisualization : IVisualization<RSA, API_TableJSON> {
     // The solver a picture uses when none is named, which is how Redux_Frontend draws the picture before a Run.
     // The instant classical attack keeps that from calling the quantum service on every page load; it records no
     // Shor's run, so the picture before a Run is visualize(). Pick the RSA Shor's Algorithm solver to fill it in.
-    public ISolver solver { get; } = new RSAFactoringAttackSolver();
+    public ISolver solver { get; } = new RSAShorsQuantumSolver();
     // Only the RSA Shor's solver carries the quantum service's record these pictures draw. Any other solver's run
     // would leave them on the before-a-run picture, so /visualize refuses it and Redux_Frontend greys it out.
     public string[] compatibleSolvers { get; } = { nameof(RSAShorsQuantumSolver) };
@@ -64,11 +64,14 @@ class RSAShorsAttemptsVisualization : IVisualization<RSA, API_TableJSON> {
 
     /// <summary>After a run of the RSA Shor's solver, the first frame is the empty table, titled with the run.</summary>
     public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        if (RecoveredValues.FailureOf(steps) is { } why)
+            return Table(RecoveredValues.FailureTitle(why));
         ShorsRun? run = ShorsRun.FromSteps(steps);
         if (run is null || run.Attempts.Count == 0)
             return run is null ? visualize(problem) : StepsVisualization(problem, steps).FirstOrDefault() ?? visualize(problem);
         int n = run.Attempts.Count;
-        return Table($"Shor's algorithm on N = {run.N} tried {n} base{(n == 1 ? "" : "s")}. Press Play or Next to add them one at a time.");
+        return Table($"Shor's algorithm on N = {run.N} tried {n} base{(n == 1 ? "" : "s")}. Press Play or Next to add them one at a time." +
+            (run.SkippedLucky ? " " + ShorsRun.SkippedLuckyNote : ""));
     }
 
     /// <summary>One table per attempt, each with every attempt so far and the newest highlighted.</summary>

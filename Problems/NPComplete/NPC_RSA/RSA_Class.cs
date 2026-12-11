@@ -57,7 +57,8 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
     private static readonly string _defaultInstance = "(55,3,\"Hello World\")";
     public string defaultInstance { get; } = _defaultInstance;
     public string instanceFormat { get; } =
-        $"Format: {InstanceGrammar}: public modulus N >= 3, public exponent e with 1 < e < N, and the message " +
+        $"Format: {InstanceGrammar}: public modulus N = p × q with two different primes, public exponent e with 1 < e < N sharing " +
+        $"no factor with (p − 1)(q − 1), and the message " +
         $"to encrypt: one number m with 0 <= m < N, or letters and spaces in double quotes, which needs " +
         $"N > {RSAAlphabet.LargestCode}. Examples: (15,3,7) and {_defaultInstance}";
     public string certificateFormat { get; } =
@@ -118,6 +119,7 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
             throw Invalid($"N must be at least 3, got {modulus}");
         if (publicExponent <= 1 || publicExponent >= modulus)
             throw Invalid($"e must satisfy 1 < e < N, got e = {publicExponent}");
+        CheckKey();
 
         string third = parts[2].Trim();
         if (third.StartsWith('"')) {
@@ -166,4 +168,46 @@ class RSA : IProblem<RSAFactoringAttackSolver, RSAVerifier, RSAKnowledgeTableVis
     }
 
     private ProblemParseException Invalid(string reason) => new(problemName, instance, reason);
+
+    /// <summary>Keys up to this size are checked by factoring N when the instance is read (trial
+    /// division to 10^6 is instant); bigger N, such as published test keys, are taken as given.</summary>
+    private static readonly BigInteger CheckedKeyLimit = BigInteger.Pow(10, 12);
+
+    /// <summary>
+    /// Rejects a key that can't work, so a student hears why before any solver runs: N must be the product of
+    /// two different primes, and e must share no factor with φ = (p − 1)(q − 1), or no private key d exists.
+    /// </summary>
+    private void CheckKey() {
+        if (modulus > CheckedKeyLimit)
+            return;
+        List<BigInteger> factors = PrimeFactors(modulus);
+        if (factors.Count != 2 || factors[0] == factors[1]) {
+            string how = factors.Count == 1
+                ? $"N = {modulus} is prime"
+                : $"N = {modulus} = {string.Join(" × ", factors)}";
+            throw Invalid($"RSA needs N = p × q with two different primes, but {how}. Try 15, 33, 55 or 77");
+        }
+        BigInteger p = factors[0], q = factors[1], phi = (p - 1) * (q - 1);
+        if (BigInteger.GreatestCommonDivisor(publicExponent, phi) != 1) {
+            BigInteger suggestion = 3;
+            while (suggestion < modulus && BigInteger.GreatestCommonDivisor(suggestion, phi) != 1)
+                suggestion += 2;
+            throw Invalid($"e = {publicExponent} shares a factor with φ = ({p} − 1)({q} − 1) = {phi}, so no private key d exists. " +
+                $"Pick an e that shares no factor with {phi}, for example e = {suggestion}");
+        }
+    }
+
+    /// <summary>The prime factors of a small n, smallest first, with repeats.</summary>
+    private static List<BigInteger> PrimeFactors(BigInteger n) {
+        var factors = new List<BigInteger>();
+        for (BigInteger d = 2; d * d <= n; d += d == 2 ? 1 : 2) {
+            while (n % d == 0) {
+                factors.Add(d);
+                n /= d;
+            }
+        }
+        if (n > 1)
+            factors.Add(n);
+        return factors;
+    }
 }

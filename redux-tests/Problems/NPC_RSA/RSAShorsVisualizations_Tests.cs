@@ -60,7 +60,7 @@ public class RSAShorsVisualizations_Tests {
         string? sent = null;
         var solver = new RSAShorsQuantumSolver { CallService = body => { sent = body; return TwoAttempts; } };
         Assert.Equal("13", solver.solve(new RSA(Lesson)));
-        Assert.Equal("55", sent);
+        Assert.Equal("{\"N\": 55, \"skip_lucky\": true}", sent);
     }
 
     [Fact]
@@ -80,6 +80,53 @@ public class RSAShorsVisualizations_Tests {
         Assert.Empty(new RSAShorsDecodingVisualization().StepsVisualization(new RSA(Lesson), steps));
     }
 
+    // --- The payoff ---
+
+    [Fact]
+    public void Decoding_Ends_By_Reading_The_Message() {
+        var frames = new RSAShorsDecodingVisualization().StepsVisualization(new RSA(Lesson), StepsOf(TwoAttempts));
+        var last = Assert.IsType<API_TableJSON>(frames[^1]);
+        Assert.EndsWith("55 = 5 × 11, so the attacker reads the message: 13", last.title);
+        Assert.Contains(last.rows, r => r.cells["working"] == "d = e⁻¹ mod φ = 27, since 3 × 27 ≡ 1 (mod 40)");
+        Assert.Contains(last.rows, r => r.cells["working"] == "m = c^27 mod 55 = 52^27 mod 55 = 13");
+    }
+
+    [Fact]
+    public void A_Text_Message_Is_Read_Letter_By_Letter() {
+        var frames = new RSAShorsDecodingVisualization().StepsVisualization(new RSA("(55,3,\"HI\")"), StepsOf(TwoAttempts, "(55,3,\"HI\")"));
+        Assert.EndsWith("the attacker reads the message: HI", Assert.IsType<API_TableJSON>(frames[^1]).title);
+    }
+
+    [Fact]
+    public void The_Explorer_Link_Carries_Text_Ciphertexts() {
+        var problem = new RSA("(55,3,\"HI\")");
+        string link = RSAShorsCircuitVisualization.ExplorerLink(ShorsRun.FromJson(TwoAttempts)!, problem);
+        Assert.EndsWith($"&e=3&c={string.Join(",", problem.ciphertexts)}&text=1", link);
+    }
+
+    // --- A run that failed says why in its first frame ---
+
+    [Fact]
+    public void Every_Picture_Says_Why_A_Run_Failed() {
+        // 133 = 7 × 19 is a valid key past the simulator's limit, so the solver refuses it without the service.
+        const string tooBig = "(133,5,2)";
+        var steps = StepsOf("{}", tooBig);
+        var problem = new RSA(tooBig);
+        const string expected = "This run couldn't finish. The simulated Shor's solver handles N below 128";
+        Assert.StartsWith(expected, Caption(new RSAShorsCircuitVisualization().RunStartVisualization(problem, steps)));
+        Assert.StartsWith(expected, Assert.IsType<API_TableJSON>(new RSAShorsAttemptsVisualization().RunStartVisualization(problem, steps)).title);
+        Assert.StartsWith(expected, Assert.IsType<API_TableJSON>(new RSAShorsDecodingVisualization().RunStartVisualization(problem, steps)).title);
+        Assert.StartsWith(expected, Assert.IsType<API_TableJSON>(new RSAKnowledgeTableVisualization().RunStartVisualization(problem, steps)).title);
+        Assert.Contains("Try N = 15, 21, 33, 35, 55 or 77", Caption(new RSAShorsCircuitVisualization().RunStartVisualization(problem, steps)));
+    }
+
+    [Fact]
+    public void A_Run_That_Worked_Starts_As_Before() {
+        var steps = StepsOf(TwoAttempts);
+        var table = Assert.IsType<API_TableJSON>(new RSAKnowledgeTableVisualization().RunStartVisualization(new RSA(Lesson), steps));
+        Assert.DoesNotContain("couldn't finish", table.title);
+    }
+
     // --- Circuit ---
 
     [Fact]
@@ -87,7 +134,9 @@ public class RSAShorsVisualizations_Tests {
         var d3 = D3(new RSAShorsCircuitVisualization().visualize(new RSA(Lesson)));
         Assert.Equal(13, d3.GetProperty("qubits").GetArrayLength()); // c0..c11 and work
         var gates = d3.GetProperty("gates").EnumerateArray().ToList();
-        Assert.Equal(1 + 12 + 12 + 12 + 12, gates.Count); // X, H, multiplies, QFT†, measurements
+        Assert.Equal(1 + 12 + 12 + 1 + 12, gates.Count); // X, H, multiplies, one QFT† block, measurements
+        var iqft = Assert.Single(gates, g => g.GetProperty("type").GetString() == "iqft");
+        Assert.Equal(12, iqft.GetProperty("targets").GetArrayLength()); // across every counting qubit
         Assert.Contains(gates, g => g.GetProperty("label").GetString() == "×a^4");
         Assert.Equal(4, d3.GetProperty("overlays").GetArrayLength());
         Assert.True(d3.GetProperty("metadata").GetProperty("readOnly").GetBoolean());
@@ -117,7 +166,7 @@ public class RSAShorsVisualizations_Tests {
         Assert.StartsWith("Attempt 2, a = 48: the circuit that found 55 = 5 × 11.", Caption(first));
         Assert.DoesNotContain("Run the RSA Shor's Algorithm solver", Caption(first));
         Assert.Equal(0, d3.GetProperty("gates").GetArrayLength());
-        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843", d3.GetProperty("metadata").GetProperty("link").GetProperty("href").GetString());
+        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843&e=3&c=52", d3.GetProperty("metadata").GetProperty("link").GetProperty("href").GetString());
     }
 
     [Fact]
@@ -144,7 +193,7 @@ public class RSAShorsVisualizations_Tests {
     public void Circuit_Links_To_The_Explorer_With_This_Run() {
         var frames = new RSAShorsCircuitVisualization().StepsVisualization(new RSA(Lesson), StepsOf(TwoAttempts));
         var link = D3(frames[^1]).GetProperty("metadata").GetProperty("link");
-        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843", link.GetProperty("href").GetString());
+        Assert.Equal("/learn/shor?N=55&run=12:0,48:1843&e=3&c=52", link.GetProperty("href").GetString());
         Assert.All(frames, frame => Assert.True(D3(frame).GetProperty("metadata").TryGetProperty("link", out _)));
     }
 
@@ -193,7 +242,7 @@ public class RSAShorsVisualizations_Tests {
     public void Decoding_Shows_The_Five_Steps_For_The_Winner() {
         var frames = new RSAShorsDecodingVisualization().StepsVisualization(new RSA(Lesson), StepsOf(TwoAttempts))
             .Cast<API_TableJSON>().ToList();
-        Assert.Equal(5, frames.Count);
+        Assert.Equal(6, frames.Count); // the five decoding steps, then reading the message
         var rows = frames[^1].rows;
         string Working(string startsWith) => rows.Single(r => r.cells["working"].StartsWith(startsWith, StringComparison.Ordinal)).cells["working"];
         Assert.Equal("x ÷ 2^12 = 1843 ÷ 4096 = 0.44995", Working("x ÷"));
@@ -226,12 +275,29 @@ public class RSAShorsVisualizations_Tests {
             return "reply";
         }
         var first = Task.Run(() => ShorsReplies.Get(key, Call));
+        // Start the second request only once the first call is running, so it arrives while that call is in flight.
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref calls) == 1, TimeSpan.FromSeconds(5)));
         var second = Task.Run(() => ShorsReplies.Get(key, Call));
         await Task.Delay(200, TestContext.Current.CancellationToken);
         gate.Set();
         Assert.Equal("reply", await first);
         Assert.Equal("reply", await second);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void A_Finished_Call_Is_Not_Reused() {
+        // Pressing Run again, even straight away, must get a new run.
+        string key = $"test-{Guid.NewGuid()}";
+        Assert.Equal("first", ShorsReplies.Get(key, () => "first"));
+        Assert.Equal("second", ShorsReplies.Get(key, () => "second"));
+    }
+
+    [Fact]
+    public void The_Attempts_Table_Says_When_Lucky_Bases_Were_Skipped() {
+        string reply = TwoAttempts.Replace("\"classical\": null", "\"classical\": null, \"skipped_lucky\": true");
+        var table = Assert.IsType<API_TableJSON>(new RSAShorsAttemptsVisualization().RunStartVisualization(new RSA(Lesson), StepsOf(reply)));
+        Assert.Contains("skipped here, so you always see the circuit", table.title);
     }
 
     [Fact]

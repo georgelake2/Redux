@@ -18,15 +18,11 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
     // --- Fields ---
     public string solverName { get; } = "RSA Shor's Algorithm";
     public string solverDefinition { get; } =
-        "Sends the public modulus N to Redux's quantum service, which factors it with Shor's algorithm on a " +
-        "simulated quantum computer (Qiskit Aer): quantum phase estimation finds the period r of a^x mod N for a " +
-        "random base a, and gcd(a^(r/2) - 1, N) splits N into p and q. When a base fails (the measurement is 0, " +
-        "r is odd, or a^(r/2) = -1 mod N), it starts over with a new one; the Shor's visualizations show every attempt. The rest is the same as the factoring " +
-        "attack: phi = (p - 1)(q - 1), d = e^-1 mod phi, and m = c^d mod N for each ciphertext. On a real quantum " +
-        "computer the factoring takes time polynomial in N's bit length, where trial division is exponential. " +
-        "Simplification: for these toy sizes the controlled multiplications by a^(2^i) mod N are permutation " +
-        "gates computed classically, not general quantum arithmetic circuits. The simulator handles N below 128: each extra bit " +
-        "adds three qubits, and keys over 7 bits take minutes.";
+        "Factors N with Shor's algorithm on a simulated quantum computer, then decrypts the message the same way " +
+        "the factoring attack does. A quantum circuit finds the period of a^x mod N, and two gcds turn that period " +
+        "into p and q. Handles N below 128; at these small sizes the multiplier gates are computed classically, a " +
+        "shortcut. On a large, error-corrected quantum computer the same method would break keys far too big for " +
+        "any classical computer.";
     public string source { get; } =
         "Shor, P. W. (1997). Polynomial-Time Algorithms for Prime Factorization and Discrete Logarithms on a " +
         "Quantum Computer. SIAM Journal on Computing, 26(5), 1484-1509.";
@@ -41,6 +37,7 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
     // Shor's period finding plus the classical post-processing: polynomial in N's bit length, the textbook
     // O((log N)^3), against the sqrt(N) divisions of trial division.
     public MathematicalFunction timeComplexity { get; } = new("(log N)^3", " in the bit length of N, on a quantum computer");
+    public MathematicalFunction spaceComplexity { get; } = new("log N", " qubits: about three times the bit length of N (twice for the counting qubits, once for the work register)");
 
     public const string Timeout = "TIMEOUT";
 
@@ -60,7 +57,7 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
     public const int ServiceTimeoutSeconds = 60;
 
     /// <summary>
-    /// Sends the request body (N as text) to the quantum service and returns its JSON reply. Tests replace it with
+    /// Sends the request body (see Body) to the quantum service and returns its JSON reply. Tests replace it with
     /// a fake service, so they never touch the global quantum-service settings other tests rely on.
     /// </summary>
     internal Func<string, string> CallService { get; set; } = DefaultCall;
@@ -69,13 +66,20 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
         body => new QuantumServerAPI().PostRawJsonAsync(Endpoint, body).GetAwaiter().GetResult();
 
     /// <summary>
-    /// Calls the service for N. The real service is called through ShorsReplies, so the answer and the picture of one
-    /// Run show the same run; a test's fake service is called directly.
+    /// The request body: N, and skip_lucky so the service tries only bases that share no factor with N. With the
+    /// small N Redux can simulate, about half of all bases would split N by gcd alone, so the circuit (the point of
+    /// the lesson) would often never run; with a real 2048-bit key that shortcut practically never happens.
+    /// </summary>
+    internal static string Body(BigInteger n) => $"{{\"N\": {n}, \"skip_lucky\": true}}";
+
+    /// <summary>
+    /// Calls the service for N. The real service is called through ShorsReplies, so requests for the same N that
+    /// arrive while a call is running share it; a test's fake service is called directly.
     /// </summary>
     private string Call(BigInteger n) =>
         ReferenceEquals(CallService, DefaultCall)
-            ? ShorsReplies.Get(n.ToString(), () => DefaultCall(n.ToString()))
-            : CallService(n.ToString());
+            ? ShorsReplies.Get(n.ToString(), () => DefaultCall(Body(n)))
+            : CallService(Body(n));
 
     // --- Constructors ---
     public RSAShorsQuantumSolver() { }
@@ -104,8 +108,8 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
         var steps = new List<RSAStep>();
 
         if (n >= ModulusLimit)
-            return ($"{RecoveredValues.NotRun} the simulated Shor's solver handles N below {ModulusLimit} (7 bits), and N = {n}; " +
-                "larger keys take minutes on the simulator", steps, null);
+            return ($"{RecoveredValues.NotRun} the simulated Shor's solver handles N below {ModulusLimit} (7 bits), and N = {n}. " +
+                "Try N = 15, 21, 33, 35, 55 or 77", steps, null);
         if (timerHasExpired)
             return (Timeout, steps, null);
 
@@ -188,7 +192,7 @@ class RSAShorsQuantumSolver : ISolver<RSA, Assignment> {
         string after = tries == 1 ? "on the first base it tried" : $"on its {Ordinal(tries)} base, after {tries - 1} that failed";
         return winner.Outcome == ShorsAttempt.Lucky
             ? $"Shor's algorithm picked a = {winner.A} {after}, and gcd({winner.A}, {n}) = {winner.Gcd} is already a factor: {n} = {p} × {q}"
-            : $"Shor's algorithm split {n} {after}: with a = {winner.A} the quantum circuit measured x = {winner.X}, which gave the period r = {winner.R}, and gcd({winner.H} − 1, {n}) and gcd({winner.H} + 1, {n}) are {p} and {q}";
+            : $"Shor's algorithm split {n} {after}: with a = {winner.A} the quantum circuit measured x = {winner.X}, which gave the period r = {winner.R}, and gcd({winner.H} − 1, {n}) = {winner.GcdMinus} and gcd({winner.H} + 1, {n}) = {winner.GcdPlus}: {n} = {p} × {q}";
     }
 
     private static string Ordinal(int k) => k switch {

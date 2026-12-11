@@ -51,6 +51,24 @@ static class RecoveredValues {
         steps.OfType<SolverStep<Assignment>>()
             .LastOrDefault(s => s.Event == StepEvent.Done)?.Partial?.Values.GetValueOrDefault(name);
 
+    /// <summary>
+    /// Why a run failed, for a picture to say so straight away, or null when it succeeded or recorded nothing. The
+    /// reason is the Done step's caption without its "Not run:" or "No solution:" opening.
+    /// </summary>
+    public static string? FailureOf(IEnumerable<object> steps) {
+        var done = steps.OfType<SolverStep<Assignment>>().LastOrDefault(s => s.Event == StepEvent.Done);
+        if (done is null || done.Ok != false)
+            return null;
+        string why = done.Caption;
+        foreach (string opening in new[] { NotRun, "No solution:" })
+            if (why.StartsWith(opening, StringComparison.Ordinal))
+                why = why[opening.Length..].TrimStart();
+        return why.Length > 0 ? char.ToUpperInvariant(why[0]) + why[1..] : why;
+    }
+
+    /// <summary>The first line of a picture whose run failed.</summary>
+    public static string FailureTitle(string why) => $"This run couldn't finish. {why}";
+
     private static Assignment Known(IEnumerable<(string Name, string Value, string HowFound)> found) =>
         new(found.Select(v => new KeyValuePair<string, string>(v.Name, v.Value)));
 }

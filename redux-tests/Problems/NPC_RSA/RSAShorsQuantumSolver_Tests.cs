@@ -65,7 +65,7 @@ public class RSAShorsQuantumSolver_Tests {
         var problem = new RSA();
 
         Assert.Equal("HELLO WORLD", service.Solver.solve(problem));
-        Assert.Equal("55", Assert.Single(service.Requests));
+        Assert.Equal("{\"N\": 55, \"skip_lucky\": true}", Assert.Single(service.Requests));
 
         var steps = Recovered(service.Solver, problem.instance);
         Assert.Equal(4 + 11, steps.Count); // p, q, phi, d, then one step per letter
@@ -117,18 +117,7 @@ public class RSAShorsQuantumSolver_Tests {
         Assert.True(new RSAVerifier().verify(problem, answer));
     }
 
-    // --- Keys that are not valid RSA ---
-
-    [Theory]
-    [InlineData("(53,3,1)", new[] { 53 }, "is prime")]                                 // N prime
-    [InlineData("(49,5,3)", new[] { 7, 7 }, "not a product of two distinct primes")]   // N = 7 × 7
-    [InlineData("(105,11,2)", new[] { 3, 5, 7 }, "not a product of two distinct primes")]
-    [InlineData("(55,5,2)", new[] { 5, 11 }, "has no inverse")]                         // gcd(5, phi = 40) = 5
-    public void Reports_Keys_That_Are_Not_Valid_RSA(string instance, int[] factors, string reason) {
-        string answer = new FakeService(Factors(factors)).Solver.solve(new RSA(instance));
-        Assert.StartsWith("No solution", answer);
-        Assert.Contains(reason, answer);
-    }
+    // Keys that are not valid RSA are now refused when the instance is read (RSA_Tests), before any solver runs.
 
     // --- When the attack cannot run ---
 
@@ -173,7 +162,7 @@ public class RSAShorsQuantumSolver_Tests {
     }
 
     [Theory]
-    [InlineData("(128,3,5)")]
+    [InlineData("(133,5,2)")]   // 7 × 19, a valid key past the simulator's limit
     [InlineData("(143,7,63)")]
     [InlineData("(511,5,2)")]
     [InlineData("(3233,7,65)")]
@@ -190,7 +179,7 @@ public class RSAShorsQuantumSolver_Tests {
         // 119 = 7 × 17, one of the largest RSA moduli under 128 (127 itself is prime).
         var service = new FakeService(Factors(7, 17));
         Assert.Equal("2", service.Solver.solve(new RSA("(119,5,2)")));
-        Assert.Equal("119", Assert.Single(service.Requests));
+        Assert.Equal("{\"N\": 119, \"skip_lucky\": true}", Assert.Single(service.Requests));
     }
 
     [Fact]

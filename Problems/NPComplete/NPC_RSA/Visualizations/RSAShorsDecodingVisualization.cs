@@ -1,3 +1,4 @@
+using System.Numerics;
 using API.Interfaces;
 using API.Interfaces.JSON_Objects;
 using API.Interfaces.JSON_Objects.Tables;
@@ -31,7 +32,7 @@ class RSAShorsDecodingVisualization : IVisualization<RSA, API_TableJSON> {
     // The solver a picture uses when none is named, which is how Redux_Frontend draws the picture before a Run.
     // The instant classical attack keeps that from calling the quantum service on every page load; it records no
     // Shor's run, so the picture before a Run is visualize(). Pick the RSA Shor's Algorithm solver to fill it in.
-    public ISolver solver { get; } = new RSAFactoringAttackSolver();
+    public ISolver solver { get; } = new RSAShorsQuantumSolver();
     // Only the RSA Shor's solver carries the quantum service's record these pictures draw. Any other solver's run
     // would leave them on the before-a-run picture, so /visualize refuses it and Redux_Frontend greys it out.
     public string[] compatibleSolvers { get; } = { nameof(RSAShorsQuantumSolver) };
@@ -63,6 +64,8 @@ class RSAShorsDecodingVisualization : IVisualization<RSA, API_TableJSON> {
 
     /// <summary>After a run of the RSA Shor's solver, the first frame is the empty table, titled with the measurement.</summary>
     public API_JSON RunStartVisualization(RSA problem, List<object> steps) {
+        if (RecoveredValues.FailureOf(steps) is { } why)
+            return Table(RecoveredValues.FailureTitle(why));
         ShorsRun? run = ShorsRun.FromSteps(steps);
         if (run is null)
             return visualize(problem);
@@ -109,7 +112,43 @@ class RSAShorsDecodingVisualization : IVisualization<RSA, API_TableJSON> {
             }
             frames.Add(table);
         }
+        if (decode.Count > 0 && decode[^1] is { Last: true, Ok: true } && shown.Factors is { Length: 2 } f)
+            frames.Add(ReadTheMessage(problem, run, shown, decode, attempt, f[0], f[1]));
         return frames;
+    }
+
+    /// <summary>
+    /// The last frame: the payoff. With p and q the attacker rebuilds the private key d, exactly as the factoring
+    /// attack does (RSAKeyRecovery), and decrypts the intercepted ciphertexts.
+    /// </summary>
+    private static API_TableJSON ReadTheMessage(RSA problem, ShorsRun run, ShorsAttempt shown, List<DecodeStep> decode,
+            int attempt, int p, int q) {
+        var found = new List<RSAStep>();
+        string answer = RSAKeyRecovery.Finish(problem, p, q, found);
+        string? phi = found.FirstOrDefault(s => s.Name == RSAStep.Phi)?.Value;
+        string? d = found.FirstOrDefault(s => s.Name == RSAStep.D)?.Value;
+        var table = Table(d is null
+            ? $"Attempt {attempt}: {run.N} = {p} × {q}, but {answer}"
+            : $"Attempt {attempt}: {run.N} = {p} × {q}, so the attacker reads the message: {answer}");
+        for (int k = 0; k < decode.Count; k++) {
+            DecodeStep step = decode[k];
+            for (int line = 0; line < step.Working.Count; line++)
+                table.rows.Add(Row($"step-{k + 1}-{line + 1}", line == 0 ? step.Title : "", step.Working[line],
+                    line == 0 ? step.Why : "", null));
+        }
+        if (phi is null || d is null)
+            return table;
+        BigInteger e = problem.publicExponent, n = problem.modulus;
+        string read = problem.isMessage
+            ? $"each letter: m = c^{d} mod {n}, giving {answer}"
+            : $"m = c^{d} mod {n} = {problem.ciphertexts[0]}^{d} mod {n} = {answer}";
+        string title = $"{decode.Count + 1}. Rebuild the private key and read the message";
+        table.rows.Add(Row("step-key-1", title, $"φ = (p − 1)(q − 1) = {p - 1} × {q - 1} = {phi}", "", SuccessColor));
+        table.rows.Add(Row("step-key-2", "", $"d = e⁻¹ mod φ = {d}, since {e} × {d} ≡ 1 (mod {phi})", "", SuccessColor));
+        table.rows.Add(Row("step-key-3", "", read,
+            "Only the key's owner was meant to know p and q. Now the attacker does too, so the private key, and every message sent with this key, is exposed.",
+            SuccessColor));
+        return table;
     }
 
     /// <summary>The decoding steps for one attempt, stopping where it failed.</summary>
